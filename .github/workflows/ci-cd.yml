@@ -1,38 +1,47 @@
-name: CI-CD-SQL-PowerBI
+powerbi-refresh:
+  name: Refresh Power BI Dataset
+  runs-on: ubuntu-latest
+  steps:
+    - name: Checkout repository
+      uses: actions/checkout@v3
 
-on:
-  push:
-    branches: [ "main" ]
-  pull_request:
-    branches: [ "main" ]
+    - name: Install Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.x'
 
-jobs:
-  sql-validation:
-    name: Validate SQL Scripts
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v3
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install msal requests
 
-      - name: Install SQLite
-        run: sudo apt-get install sqlite3 -y
+    - name: Trigger Power BI Refresh
+      env:
+        TENANT_ID: ${{ secrets.PBI_TENANT_ID }}
+        CLIENT_ID: ${{ secrets.PBI_CLIENT_ID }}
+        CLIENT_SECRET: ${{ secrets.PBI_CLIENT_SECRET }}
+        WORKSPACE_ID: ${{ secrets.PBI_WORKSPACE_ID }}
+        DATASET_ID: ${{ secrets.PBI_DATASET_ID }}
+      run: |
+        python - <<EOF
+        import requests
+        from msal import ConfidentialClientApplication
 
-      - name: Run SQL script check
-        run: |
-          echo "Validating SQL script..."
-          sqlite3 test.db < scripts/sqlscript.sql
-          echo "✅ SQL script executed successfully (SQLite test run)."
+        tenant_id = "${{ env.TENANT_ID }}"
+        client_id = "${{ env.CLIENT_ID }}"
+        client_secret = "${{ env.CLIENT_SECRET }}"
+        workspace_id = "${{ env.WORKSPACE_ID }}"
+        dataset_id = "${{ env.DATASET_ID }}"
 
-  powerbi-placeholder:
-    name: Power BI Deployment (Simulated)
-    runs-on: ubuntu-latest
-    needs: sql-validation
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v3
+        authority = f"https://login.microsoftonline.com/{tenant_id}"
+        scope = ["https://analysis.windows.net/powerbi/api/.default"]
 
-      - name: Simulate Power BI Deployment
-        run: |
-          echo "🚀 Power BI deployment would happen here via REST API"
-          echo "For now, this is just a placeholder step."
+        app = ConfidentialClientApplication(client_id, authority=authority, client_credential=client_secret)
+        token_response = app.acquire_token_for_client(scopes=scope)
+        access_token = token_response['access_token']
 
+        url = f"https://api.powerbi.com/v1.0/myorg/groups/{workspace_id}/datasets/{dataset_id}/refreshes"
+        headers = {'Authorization': f'Bearer {access_token}'}
+        response = requests.post(url, headers=headers)
+        print("Status:", response.status_code, response.text)
+        EOF
