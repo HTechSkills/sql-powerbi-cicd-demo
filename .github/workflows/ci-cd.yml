@@ -1,0 +1,17 @@
+name: CI-CD-SQL-PowerBI
+
+on:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  sql-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v3
+      
+      - name: Run SQL validation
+        run: |
+          echo "Simulating SQL validation..."
+          echo "Here you can connect to DB and run scripts."
